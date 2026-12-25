@@ -9,15 +9,7 @@
  * Antwort: { rows: [{name, team, position, birth, photo}], total }
  */
 
-const ENDPOINT = 'https://origins-webex-orchestrator.origins-digital.com/trpc/playerList.getAll?input=';
-const HEADERS = { 'content-type': 'application/json', 'x-account-key': 'Os-hXumIK' };
-const COMPETITION = 'e0lck99w8meo9qoalfrxgo33o';
-const PAGE = 99;
-
-const POS_DE = {
-  Goalkeeper: 'Torwart', Defender: 'Verteidiger',
-  Midfielder: 'Mittelfeldspieler', Attacker: 'Stürmer'
-};
+const { fetchRoster } = require('../lib/roster');
 
 function sameSecret(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
@@ -52,29 +44,7 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const seen = new Set();
-    const rows = [];
-    let after, total = 0, guard = 0;
-    do {
-      const d = await page(after);
-      total = d.totalItemsCount;
-      for (const p of d.players) {
-        const key = p.providerId || p.id;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const name = [p.firstName, p.lastName].filter(Boolean).join(' ').trim();
-        if (!name) continue;
-        rows.push({
-          name,
-          team: p.teamName || '',
-          position: POS_DE[p.position] || p.position || '',
-          birth: (p.dateOfBirth || '').slice(0, 10),
-          photo: p.profilePicture || p.profilePictureThumb || ''
-        });
-      }
-      after = d.cursor && d.cursor.after;
-    } while (after && rows.length < total && ++guard < 20);
-
+    const rows = await fetchRoster();
     res.status(200).json({ rows, total: rows.length });
   } catch (e) {
     res.status(502).json({ error: 'upstream', message: (e && e.message) || 'sfl.ch nicht erreichbar.' });

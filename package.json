@@ -1,0 +1,12 @@
+{
+  "name": "stammtischtrainer-ranking",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tier-Ranking-Tool für den Podcast Die Stammtischtrainer",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
