@@ -217,9 +217,40 @@ Es gibt nur eine `index.html`. Sie erkennt beim Start selbst, wo sie läuft: ers
 
 | | Speicher | Zweck |
 |---|---|---|
-| **Artifact** (claude.ai) | die Seite veröffentlicht sich selbst als neue Version | der bisherige Arbeitsweg |
-| **Vercel** | gemeinsamer Redis-Store hinter `/api/state` | eigene Adresse, beide Hosts, Passwortschutz |
+| **Railway** | JSON-Datei auf dem Volume, hinter `/api/state` | die Betriebsfassung |
+| **Artifact** (claude.ai) | die Seite veröffentlicht sich selbst als neue Version | schneller Zugriff, ohne Spielerbilder |
+| **Vercel** | Redis hinter `/api/state` | Vorgänger, kann abgeschaltet werden |
 | **GitHub Pages** | keiner | Schaufenster, schreibgeschützt |
+
+### Railway
+
+`server.js` ist ein Prozess ohne npm-Abhängigkeiten: er liefert die Seite aus und beantwortet
+`/api/state` und `/api/roster`. Railway führt Prozesse aus, keine Serverless-Funktionen —
+die `api/*.js` sind die Vercel-Fassung und werden dort nicht geladen.
+
+Der Zustand liegt als **eine JSON-Datei auf dem Volume** unter `/data/state.json`. Für zwei
+Hosts braucht es dafür keine Datenbank: Schreibzugriffe laufen im Prozess serialisiert, die
+Datei wird über eine temporäre Datei umbenannt, und die Versionsprüfung ist dieselbe wie
+vorher — wer mit veralteter Version schreibt, bekommt 409.
+
+Wichtig: Der Dienst darf nur **eine Instanz** haben. Mehrere Replicas teilen sich das Volume
+nicht und würden sich gegenseitig überschreiben.
+
+Ausgeliefert wird nur eine Positivliste (`index.html`, `team-logos.json`, die beiden CSV).
+Skripte und die Serverquelle sind von aussen nicht erreichbar.
+
+Projekt `stammtischtrainer-ranking`, Service `ranking`, Umgebung `production`.
+Nötige Variable: `SST_KEY`.
+
+### Stand von Vercel nach Railway holen
+
+```bash
+SST_KEY='euer-passwort' ./migrate-state.sh
+```
+
+Liest `/api/state` auf Vercel, zeigt, was gefunden wurde, und schreibt es auf Railway. Das
+Passwort kommt nur aus der Umgebung. Liegt auf Railway schon etwas, bricht das Skript ab —
+`--force` überschreibt. Mit `FROM=` und `TO=` lassen sich andere Adressen setzen.
 
 ### Einrichtung auf Vercel
 
