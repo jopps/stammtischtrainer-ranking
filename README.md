@@ -249,6 +249,11 @@ Hosts braucht es dafür keine Datenbank: Schreibzugriffe laufen im Prozess seria
 Datei wird über eine temporäre Datei umbenannt, und die Versionsprüfung ist dieselbe wie
 vorher — wer mit veralteter Version schreibt, bekommt 409.
 
+Das Passwort geht **prozentkodiert** über die Kopfzeile `x-sst-key`, weil HTTP-Kopfzeilen nur
+ISO-8859-1 tragen: Ein Passwort mit Umlaut liess `fetch()` sonst schon beim Absenden scheitern,
+und die Seite blieb mit „Schreibgeschützte Ansicht" stehen. Der Server dekodiert und akzeptiert
+auch unkodierte Werte.
+
 Wichtig: Der Dienst darf nur **eine Instanz** haben. Mehrere Replicas teilen sich das Volume
 nicht und würden sich gegenseitig überschreiben.
 

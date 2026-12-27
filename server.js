@@ -95,6 +95,13 @@ function sameSecret(a, b) {
   return diff === 0;
 }
 
+/* Der Client sendet das Passwort prozentkodiert, weil Kopfzeilen nur
+   ISO-8859-1 tragen. Ein unkodierter Wert wird weiterhin akzeptiert. */
+function incomingKey(req) {
+  const raw = req.headers['x-sst-key'] || '';
+  try { return decodeURIComponent(raw); } catch (e) { return raw; }
+}
+
 function sendJson(res, code, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(code, {
@@ -127,7 +134,7 @@ function authed(req, res) {
     sendJson(res, 503, { error: 'setup', message: 'SST_KEY ist auf dem Server nicht gesetzt.' });
     return false;
   }
-  if (!sameSecret(req.headers['x-sst-key'] || '', secret)) {
+  if (!sameSecret(incomingKey(req), secret)) {
     sendJson(res, 401, { error: 'auth', message: 'Passwort fehlt oder stimmt nicht.' });
     return false;
   }

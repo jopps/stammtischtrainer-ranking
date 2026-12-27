@@ -1181,9 +1181,15 @@ function claudeUse(){
 }
 
 /* ---------- gemeinsamer Speicher hinter /api/state ---------- */
+/* HTTP-Kopfzeilen vertragen nur ISO-8859-1. Ein Passwort mit Umlaut oder
+   Gedankenstrich liess fetch() schon beim Absenden scheitern — deshalb geht
+   es prozentkodiert über die Leitung; der Server dekodiert wieder. */
+function headerKey(k){
+  try{ return encodeURIComponent(k==null?'':k); }catch(e){ return ''; }
+}
 function apiFetch(opts){
   var h={'content-type':'application/json'};
-  if(apiKey) h['x-sst-key']=apiKey;
+  if(apiKey) h['x-sst-key']=headerKey(apiKey);
   var cfg={headers:h,cache:'no-store'};
   if(opts) for(var k in opts) cfg[k]=opts[k];
   return fetch(API_BASE+'/api/state',cfg).then(function(r){
@@ -1780,6 +1786,7 @@ function renderWriteBanner(){
       '<span>⚠</span><span><b>Schreibgeschützte Ansicht.</b> Eingaben bleiben nur in diesem '+
       'Browser-Tab. '+(backendReason?esc(backendReason)+' ':'')+
       '<button class="btn sm" data-act="retry-backend" style="margin-left:6px">Erneut verbinden</button>'+
+      (apiKey?' <button class="btn sm" data-act="forget-key">Passwort vergessen</button>':'')+
       '</span></div></div>';
   }
   return '';
@@ -2749,7 +2756,7 @@ function importFromLeague(){
   }
   toast('Kader wird von sfl.ch geholt…');
   var h={'content-type':'application/json'};
-  if(apiKey) h['x-sst-key']=apiKey;
+  if(apiKey) h['x-sst-key']=headerKey(apiKey);
   fetch(API_BASE+'/api/roster',{headers:h,cache:'no-store'}).then(function(r){
     return r.text().then(function(t){
       var j=null; try{ j=JSON.parse(t); }catch(e){}
@@ -3118,6 +3125,11 @@ function wire(){
     if(act==='league-import'){ importFromLeague(); return; }
     if(act==='pick-logo'){ var lf=$('#logofile'); if(lf) lf.click(); return; }
     if(act==='retry-backend'){ retryBackend(); return; }
+    if(act==='forget-key'){
+      saveApiKey(null); apiNeedsKey=true; BACKEND='pending'; backendReason='';
+      render(); detectBackend(); toast('Passwort verworfen — bitte neu eingeben.');
+      return;
+    }
     if(act==='export-state'){ exportState(); return; }
     if(act==='pick-state'){ var sf=$('#statefile'); if(sf) sf.click(); return; }
     if(act==='drop-logo'){
