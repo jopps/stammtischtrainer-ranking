@@ -1113,8 +1113,15 @@ function restoreUI(){
 function commit(next,successMsg){
   if(saving) return Promise.resolve(false);
   if(BACKEND==='readonly'||writeState==='readonly'){
-    toast('Diese Ansicht ist schreibgeschützt — nichts gespeichert.',true);
-    return Promise.resolve(false);
+    toast('Kein Speicher erreichbar — versuche erneut zu verbinden …',true);
+    return detectBackend().then(function(){
+      if(BACKEND!=='api'&&BACKEND!=='artifact'){
+        toast('Diese Ansicht ist schreibgeschützt — nichts gespeichert.',true);
+        return false;
+      }
+      writeState='pending';
+      return commit(next,successMsg);
+    });
   }
   saving=true; render();
   stashUI();
@@ -1234,22 +1241,49 @@ function saveApiKey(v){
   apiKey=v||null;
   try{ if(apiKey) localStorage.setItem('sst:key',apiKey); else localStorage.removeItem('sst:key'); }catch(e){}
 }
-function detectBackend(){
+var backendReason='';
+/* Erkennt, wo gespeichert wird. Die erste Anfrage kann aus Gründen scheitern,
+   die nichts mit dem Server zu tun haben — Funkloch, Blocker, Aussetzer —
+   deshalb wird sie wiederholt, und der Grund bleibt sichtbar. */
+function detectBackend(tries){
+  tries=tries||0;
   return claudeUse().then(function(ns){
-    if(ns){ artifactNS=ns; BACKEND='artifact'; writeState='ready'; render(); return; }
+    if(ns){ artifactNS=ns; BACKEND='artifact'; writeState='ready'; backendReason=''; render(); return; }
     return apiFetch().then(function(r){
-      if(!r.json){ BACKEND='readonly'; render(); return; }   /* statischer Host */
-      if(r.status===401){ BACKEND='api'; apiNeedsKey=true; render(); return; }
+      if(!r.json){
+        backendReason='Unter /api/state kam kein JSON zurück (HTTP '+r.status+') — '+
+          'diese Adresse hat keinen Speicher.';
+        BACKEND='readonly'; render(); return;
+      }
+      if(r.status===401){ BACKEND='api'; apiNeedsKey=true; backendReason=''; render(); return; }
       if(r.status===503){
-        BACKEND='api'; apiSetupMsg=(r.json&&r.json.message)||''; render(); return;
+        BACKEND='api'; apiSetupMsg=(r.json&&r.json.message)||''; backendReason=''; render(); return;
       }
       if(r.ok){
-        BACKEND='api'; apiNeedsKey=false;
+        BACKEND='api'; apiNeedsKey=false; backendReason='';
         adoptRemote(r.json); startPolling(); render(); return;
       }
+      backendReason='Der Server antwortete mit HTTP '+r.status+'.';
       BACKEND='readonly'; render();
     });
-  }).catch(function(){ BACKEND='readonly'; render(); });
+  }).catch(function(e){
+    if(tries<2){
+      return new Promise(function(res){ setTimeout(res,1200); }).then(function(){
+        return detectBackend(tries+1);
+      });
+    }
+    backendReason='Die Verbindung zu /api/state ist fehlgeschlagen'+
+      ((e&&e.message)?' ('+e.message+')':'')+'.';
+    BACKEND='readonly'; render();
+  });
+}
+/* Von Hand erneut versuchen — ohne Neuladen und ohne Verlust offener Eingaben. */
+function retryBackend(){
+  BACKEND='pending'; backendReason=''; render();
+  detectBackend().then(function(){
+    if(BACKEND==='readonly') toast('Weiterhin kein Speicher erreichbar.',true);
+    else toast('Verbindung steht.');
+  });
 }
 
 /* ============================================================
@@ -1743,8 +1777,10 @@ function renderWriteBanner(){
   }
   if(BACKEND==='readonly'||writeState==='readonly'){
     return '<div class="wrap"><div class="banner warn">'+
-      '<span>⚠</span><span><b>Schreibgeschützte Ansicht.</b> Diese Fassung hat keinen Speicher — '+
-      'Eingaben bleiben nur in diesem Browser-Tab und erreichen den anderen Host nicht.</span></div></div>';
+      '<span>⚠</span><span><b>Schreibgeschützte Ansicht.</b> Eingaben bleiben nur in diesem '+
+      'Browser-Tab. '+(backendReason?esc(backendReason)+' ':'')+
+      '<button class="btn sm" data-act="retry-backend" style="margin-left:6px">Erneut verbinden</button>'+
+      '</span></div></div>';
   }
   return '';
 }
@@ -3081,6 +3117,7 @@ function wire(){
     if(act==='pick-file'){ var f=$('#file'); if(f) f.click(); return; }
     if(act==='league-import'){ importFromLeague(); return; }
     if(act==='pick-logo'){ var lf=$('#logofile'); if(lf) lf.click(); return; }
+    if(act==='retry-backend'){ retryBackend(); return; }
     if(act==='export-state'){ exportState(); return; }
     if(act==='pick-state'){ var sf=$('#statefile'); if(sf) sf.click(); return; }
     if(act==='drop-logo'){
