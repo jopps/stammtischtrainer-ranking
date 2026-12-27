@@ -245,12 +245,17 @@ Nötige Variable: `SST_KEY`.
 ### Stand von Vercel nach Railway holen
 
 ```bash
-SST_KEY='euer-passwort' ./migrate-state.sh
+SST_KEY='passwort' ./migrate-state.sh                   # beide Seiten gleich
+SRC_KEY='vercel' DST_KEY='railway' ./migrate-state.sh   # unterschiedliche
 ```
 
-Liest `/api/state` auf Vercel, zeigt, was gefunden wurde, und schreibt es auf Railway. Das
-Passwort kommt nur aus der Umgebung. Liegt auf Railway schon etwas, bricht das Skript ab —
+Liest `/api/state` auf Vercel, zeigt, was gefunden wurde, und schreibt es auf Railway. Die
+Passwörter kommen nur aus der Umgebung. Liegt auf Railway schon etwas, bricht das Skript ab —
 `--force` überschreibt. Mit `FROM=` und `TO=` lassen sich andere Adressen setzen.
+
+Ist Vercels Passwort nicht mehr auffindbar: dort unter Settings → Environment Variables
+`SST_KEY` auf einen bekannten Wert ändern und neu deployen. Die Daten im Store hängen nicht
+am Passwort und bleiben erhalten.
 
 ### Einrichtung auf Vercel
 

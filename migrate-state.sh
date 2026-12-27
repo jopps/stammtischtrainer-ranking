@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Überträgt den gespeicherten Stand von der Vercel- auf die Railway-Fassung.
 #
-#   SST_KEY='euer-passwort' ./migrate-state.sh
+#   SST_KEY='passwort' ./migrate-state.sh              beide Seiten gleich
+#   SRC_KEY='vercel' DST_KEY='railway' ./migrate-state.sh  unterschiedliche
 #
-# Das Passwort wird nur aus der Umgebung gelesen und nirgends protokolliert.
-# Voraussetzung: auf beiden Seiten ist dasselbe SST_KEY gesetzt.
+# Die Passwörter werden nur aus der Umgebung gelesen und nirgends protokolliert.
 # Ohne --force bricht das Skript ab, wenn auf Railway schon Daten liegen.
 
 set -euo pipefail
@@ -13,26 +13,37 @@ FROM="${FROM:-https://stammtischtrainer-ranking.vercel.app}"
 TO="${TO:-https://ranking-production-9e76d531.up.railway.app}"
 FORCE="${1:-}"
 
-: "${SST_KEY:?SST_KEY ist nicht gesetzt. Aufruf: SST_KEY='...' ./migrate-state.sh}"
+SRC_KEY="${SRC_KEY:-${SST_KEY:-}}"
+DST_KEY="${DST_KEY:-${SST_KEY:-}}"
+if [ -z "$SRC_KEY" ] || [ -z "$DST_KEY" ]; then
+  echo "Kein Passwort gesetzt." >&2
+  echo "  gleiches auf beiden Seiten:  SST_KEY='...' ./migrate-state.sh" >&2
+  echo "  unterschiedliche:            SRC_KEY='vercel' DST_KEY='railway' ./migrate-state.sh" >&2
+  exit 1
+fi
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-api() {  # api <methode> <basis> [datei]
-  local m="$1" base="$2" file="${3:-}"
+api() {  # api <methode> <basis> <schluessel> [datei]
+  local m="$1" base="$2" key="$3" file="${4:-}"
   if [ -n "$file" ]; then
-    curl -sS -m 60 -X "$m" -H "x-sst-key: $SST_KEY" -H 'content-type: application/json' \
+    curl -sS -m 60 -X "$m" -H "x-sst-key: $key" -H 'content-type: application/json' \
       --data-binary "@$file" -w '\n%{http_code}' "$base/api/state"
   else
-    curl -sS -m 60 -X "$m" -H "x-sst-key: $SST_KEY" -w '\n%{http_code}' "$base/api/state"
+    curl -sS -m 60 -X "$m" -H "x-sst-key: $key" -w '\n%{http_code}' "$base/api/state"
   fi
 }
 
 split() { body="$(sed '$d' "$1")"; code="$(tail -n1 "$1")"; }
 
 echo "Lese Stand von $FROM …"
-api GET "$FROM" > "$tmp/src.raw"; split "$tmp/src.raw"
-[ "$code" = "200" ] || { echo "Fehlgeschlagen (HTTP $code): $body" >&2; exit 1; }
+api GET "$FROM" "$SRC_KEY" > "$tmp/src.raw"; split "$tmp/src.raw"
+if [ "$code" != "200" ]; then
+  echo "Lesen von Vercel fehlgeschlagen (HTTP $code): $body" >&2
+  [ "$code" = "401" ] && echo "-> Das Passwort passt nicht zu VERCEL. Wert dort: Settings - Environment Variables - SST_KEY." >&2
+  exit 1
+fi
 printf '%s' "$body" > "$tmp/src.json"
 
 python3 - "$tmp/src.json" "$tmp/state.json" <<'PY'
@@ -49,8 +60,12 @@ json.dump(st,open(sys.argv[2],"w"))
 PY
 
 echo "Prüfe Ziel $TO …"
-api GET "$TO" > "$tmp/dst.raw"; split "$tmp/dst.raw"
-[ "$code" = "200" ] || { echo "Ziel antwortet HTTP $code: $body" >&2; exit 1; }
+api GET "$TO" "$DST_KEY" > "$tmp/dst.raw"; split "$tmp/dst.raw"
+if [ "$code" != "200" ]; then
+  echo "Ziel antwortet HTTP $code: $body" >&2
+  [ "$code" = "401" ] && echo "-> Das Passwort passt nicht zu RAILWAY." >&2
+  exit 1
+fi
 printf '%s' "$body" > "$tmp/dst.json"
 
 version="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("version",0))' "$tmp/dst.json")"
@@ -66,7 +81,7 @@ python3 -c 'import json,sys;json.dump({"baseVersion":int(sys.argv[2]),"state":js
   "$tmp/state.json" "$version" "$tmp/put.json"
 
 echo "Schreibe auf $TO …"
-api PUT "$TO" "$tmp/put.json" > "$tmp/put.raw"; split "$tmp/put.raw"
+api PUT "$TO" "$DST_KEY" "$tmp/put.json" > "$tmp/put.raw"; split "$tmp/put.raw"
 [ "$code" = "200" ] || { echo "Schreiben fehlgeschlagen (HTTP $code): $body" >&2; exit 1; }
 
 echo "Fertig. $body"
