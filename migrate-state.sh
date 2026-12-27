@@ -15,6 +15,18 @@ FORCE="${1:-}"
 
 SRC_KEY="${SRC_KEY:-${SST_KEY:-}}"
 DST_KEY="${DST_KEY:-${SST_KEY:-}}"
+# Beim Kopieren aus einem Dashboard rutschen leicht Leerzeichen oder ein
+# Zeilenumbruch mit — die würden als Teil des Passworts gesendet.
+trim() { printf '%s' "$1" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
+for v in SRC_KEY DST_KEY; do
+  before="$(eval printf '%s' "\"\$$v\"")"
+  after="$(trim "$before")"
+  if [ "$before" != "$after" ]; then
+    echo "Hinweis: Leerzeichen am Rand von $v entfernt (${#before} -> ${#after} Zeichen)." >&2
+  fi
+  eval "$v=\$after"
+done
+
 if [ -z "$SRC_KEY" ] || [ -z "$DST_KEY" ]; then
   echo "Kein Passwort gesetzt." >&2
   echo "  gleiches auf beiden Seiten:  SST_KEY='...' ./migrate-state.sh" >&2
@@ -37,7 +49,7 @@ api() {  # api <methode> <basis> <schluessel> [datei]
 
 split() { body="$(sed '$d' "$1")"; code="$(tail -n1 "$1")"; }
 
-echo "Lese Stand von $FROM …"
+echo "Lese Stand von $FROM … (Passwort: ${#SRC_KEY} Zeichen)"
 api GET "$FROM" "$SRC_KEY" > "$tmp/src.raw"; split "$tmp/src.raw"
 if [ "$code" != "200" ]; then
   echo "Lesen von Vercel fehlgeschlagen (HTTP $code): $body" >&2
