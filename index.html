@@ -2332,7 +2332,7 @@ function renderPool(){
   }
   h+='</div>';
 
-  if(!all.length){ h+='</div>'; return h; }
+  if(all.length){
 
   /* ---- Filterleiste ---- */
   h+='<div class="panel">'+
@@ -2400,6 +2400,8 @@ function renderPool(){
     '</div>'+
   '</div>';
 
+  }   /* Ende: nur mit Spielern im Pool */
+
   /* ---- Daten ---- */
   var anyRanking=Object.keys(STATE.rankings).some(function(ed){
     var r=STATE.rankings[ed];
@@ -2410,6 +2412,16 @@ function renderPool(){
     '<div style="margin-top:14px;display:flex;gap:9px;flex-wrap:wrap">'+
       '<button class="btn dgr" data-act="wipe-rankings"'+(anyRanking?'':' disabled')+'>Alle Rankings löschen</button>'+
       '<button class="btn dgr" data-act="wipe-pool">Spielerliste löschen</button>'+
+    '</div></div>';
+
+  h+='<div class="panel"><h2>Sichern und übertragen</h2>'+
+    '<p class="d">Sichert den kompletten Stand als Datei: Spielerpool mit Zuordnungen, alle '+
+    'Rankings, das Logo. Dieselbe Datei lässt sich anderswo einspielen — so zieht ein Stand '+
+    'von einer Fassung zur anderen um, und ihr habt eine Sicherung vor grösseren Umbauten.</p>'+
+    '<div style="margin-top:14px;display:flex;gap:9px;flex-wrap:wrap">'+
+      '<button class="btn" data-act="export-state">Stand sichern</button>'+
+      '<input type="file" id="statefile" accept="application/json,.json" class="sr">'+
+      '<button class="btn" data-act="pick-state">Stand einspielen</button>'+
     '</div></div>';
 
   h+='<div class="panel"><h2>Sendungslogo</h2>'+
@@ -2771,6 +2783,72 @@ function finishImport(merged,fromLeague){
 
 /* Das Logo wandert als Data-URI in den Zustand — im Artifact sind fremde
    Bildadressen gesperrt, eingebettet funktioniert es überall. */
+/* Den gesamten Stand als Datei sichern. Im Artifact über die downloads-
+   Fähigkeit, sonst über einen Blob-Link — so funktioniert es überall. */
+function exportState(){
+  var payload=JSON.stringify(baseNext(),null,0);
+  var d=new Date();
+  var p2=function(n){return (n<10?'0':'')+n;};
+  var name='stammtischtrainer-stand-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'.json';
+  var viaBlob=function(){
+    try{
+      var blob=new Blob([payload],{type:'application/json'});
+      var url=URL.createObjectURL(blob);
+      var a=document.createElement('a');
+      a.href=url; a.download=name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){URL.revokeObjectURL(url);},4000);
+      toast('Stand gesichert: '+name);
+    }catch(e){ toast('Sichern nicht möglich.',true); }
+  };
+  if(window.claude&&typeof window.claude.use==='function'){
+    window.claude.use('downloads').then(function(dl){
+      if(!dl){ viaBlob(); return; }
+      dl.save({filename:name,data:payload}).then(function(){
+        toast('Stand gesichert: '+name);
+      },function(){ viaBlob(); });
+    },function(){ viaBlob(); });
+  }else viaBlob();
+}
+
+/* Eine gesicherte Datei wieder einspielen — ersetzt den gesamten Stand. */
+function importState(file){
+  if(!file) return;
+  if(file.size>12*1024*1024){ toast('Datei zu gross.',true); return; }
+  var fr=new FileReader();
+  fr.onerror=function(){ toast('Datei konnte nicht gelesen werden.',true); };
+  fr.onload=function(){
+    var incoming;
+    try{ incoming=JSON.parse(String(fr.result||'')); }
+    catch(e){ toast('Das ist keine gültige Sicherungsdatei.',true); return; }
+    if(!incoming||typeof incoming!=='object'||!incoming.pool||!incoming.rankings){
+      toast('Die Datei enthält keinen Ranking-Stand.',true); return;
+    }
+    var next=migrate(clone(incoming));
+    var pl=(next.pool.players||[]).length;
+    var eds=(next.editions||[]).length;
+    var entries=0;
+    Object.keys(next.rankings||{}).forEach(function(k){
+      entries+=Object.keys(next.rankings[k]||{}).length;
+    });
+    var hier=(STATE.pool.players||[]).length;
+    confirmBox({
+      title:'Stand einspielen',
+      text:pl+' Spieler, '+eds+' Rankings, '+entries+' Positions-Einträge aus der Datei. '+
+        (hier?'Der hier gespeicherte Stand ('+hier+' Spieler) wird dabei vollständig ersetzt.'
+             :'Hier ist bisher nichts gespeichert.'),
+      ok:'Einspielen',danger:!!hier
+    }).then(function(yes){
+      if(!yes) return;
+      POOLEDIT=null; poolDraftDrop(); closeEditor(); clearSel();
+      commit(next,'Stand eingespielt').then(function(ok){
+        if(ok){ UI.view='overview'; stashUI(); render(); }
+      });
+    });
+  };
+  fr.readAsText(file);
+}
+
 function applyLogo(file){
   if(!file) return;
   if(file.size>400*1024){ toast('Logo zu gross (max. 400 KB). Bitte verkleinern.',true); return; }
@@ -3003,6 +3081,8 @@ function wire(){
     if(act==='pick-file'){ var f=$('#file'); if(f) f.click(); return; }
     if(act==='league-import'){ importFromLeague(); return; }
     if(act==='pick-logo'){ var lf=$('#logofile'); if(lf) lf.click(); return; }
+    if(act==='export-state'){ exportState(); return; }
+    if(act==='pick-state'){ var sf=$('#statefile'); if(sf) sf.click(); return; }
     if(act==='drop-logo'){
       var nx=baseNext(); nx.brand=nx.brand||{}; nx.brand.logo=null;
       commit(nx,'Logo entfernt'); return;
@@ -3133,6 +3213,7 @@ function wire(){
     if(t.matches('[data-act="poolteam"]')){ UI.poolTeam=t.value; clearSel(); stashUI(); render(); return; }
     if(t.id==='file'){ applyCSV(t.files&&t.files[0]); t.value=''; return; }
     if(t.id==='logofile'){ applyLogo(t.files&&t.files[0]); t.value=''; return; }
+    if(t.id==='statefile'){ importState(t.files&&t.files[0]); t.value=''; return; }
   });
 
   app.addEventListener('keydown',function(e){

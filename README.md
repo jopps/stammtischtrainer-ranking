@@ -70,6 +70,20 @@ quadratisch, maximal 400 KB. Das Bild wird als Data-URI im Zustand abgelegt und 
 der Fusszeile jeder Box — eingebettet, weil das Artifact keine fremden Bildadressen lädt.
 Ohne eigenes Logo steht dort ein Schriftzug als Platzhalter.
 
+## Stand sichern und übertragen
+
+Spielerpool → **Sichern und übertragen**:
+
+- **Stand sichern** lädt den kompletten Zustand als JSON herunter — Spielerpool mit
+  Zuordnungen, alle Rankings, das Logo. Im Artifact über die `downloads`-Fähigkeit, sonst
+  über einen Blob-Link.
+- **Stand einspielen** liest so eine Datei wieder ein und **ersetzt** den vorhandenen Stand.
+  Vorher wird angezeigt, was in der Datei steckt und was überschrieben würde.
+
+So zieht ein Stand von einer Fassung zur anderen um, und vor grösseren Umbauten gibt es eine
+Sicherung. Beide Bereiche sind auch bei leerem Spielerpool erreichbar — sonst käme man an das
+Einspielen genau dann nicht heran, wenn man es braucht.
+
 ## Rankings und Veränderung
 
 Jedes Ranking ist ein eigener, vollständiger Stand. Beim Anlegen lassen sich die Eingaben
