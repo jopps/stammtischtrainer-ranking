@@ -155,15 +155,15 @@ Ein neuer Upload **gleicht ab**, statt zu überschreiben:
 
 ### Direktimport statt CSV
 
-In der auf Vercel gehosteten Fassung gibt es im Spielerpool den Knopf **Direkt von sfl.ch
-laden**. Er holt Kader und Spielerbilder in einem Zug über `/api/roster` — dieselbe
-Abgleich-Logik wie beim CSV-Import, nur ohne Datei. Im Artifact fehlt diese Funktion, weil
-die Seite dort keine fremden Server abfragen darf; dort bleibt der CSV-Weg.
+In der gehosteten Fassung gibt es im Spielerpool den Knopf **Direkt von sfl.ch laden**. Er
+holt Kader und Spielerbilder in einem Zug über `/api/roster` — dieselbe Abgleich-Logik wie
+beim CSV-Import, nur ohne Datei. Im Artifact fehlt diese Funktion, weil die Seite dort keine
+fremden Server abfragen darf; dort bleibt der CSV-Weg.
 
 ### Spielerbilder
 
 Die Bilder liegen bei sfl.ch auf `cdn.scoreplay.io`; gespeichert wird nur die Adresse, nicht
-das Bild. **Auf Vercel werden sie geladen, im Artifact nicht** — dort sperrt die
+das Bild. **Auf Railway werden sie geladen, im Artifact nicht** — dort sperrt die
 Inhaltsrichtlinie fremde Bilder, und statt des Fotos erscheinen die Initialen. 315 der rund
 360 Spieler haben ein Bild.
 
@@ -219,14 +219,16 @@ Es gibt nur eine `index.html`. Sie erkennt beim Start selbst, wo sie läuft: ers
 |---|---|---|
 | **Railway** | JSON-Datei auf dem Volume, hinter `/api/state` | die Betriebsfassung |
 | **Artifact** (claude.ai) | die Seite veröffentlicht sich selbst als neue Version | schneller Zugriff, ohne Spielerbilder |
-| **Vercel** | Redis hinter `/api/state` | Vorgänger, kann abgeschaltet werden |
 | **GitHub Pages** | keiner | Schaufenster, schreibgeschützt |
+
+Vercel war der Vorgänger und ist stillgelegt. Seine Redis-Datenbank wurde im Gratis-Tarif
+wegen Untätigkeit gelöscht — mitsamt dem dort erfassten Stand. Genau deshalb liegt der
+Zustand auf Railway als Datei auf einem Volume und nicht bei einem externen Dienst.
 
 ### Railway
 
 `server.js` ist ein Prozess ohne npm-Abhängigkeiten: er liefert die Seite aus und beantwortet
-`/api/state` und `/api/roster`. Railway führt Prozesse aus, keine Serverless-Funktionen —
-die `api/*.js` sind die Vercel-Fassung und werden dort nicht geladen.
+`/api/state` und `/api/roster`.
 
 Der Zustand liegt als **eine JSON-Datei auf dem Volume** unter `/data/state.json`. Für zwei
 Hosts braucht es dafür keine Datenbank: Schreibzugriffe laufen im Prozess serialisiert, die
@@ -242,35 +244,10 @@ Skripte und die Serverquelle sind von aussen nicht erreichbar.
 Projekt `stammtischtrainer-ranking`, Service `ranking`, Umgebung `production`.
 Nötige Variable: `SST_KEY`.
 
-### Stand von Vercel nach Railway holen
-
-```bash
-SST_KEY='passwort' ./migrate-state.sh                   # beide Seiten gleich
-SRC_KEY='vercel' DST_KEY='railway' ./migrate-state.sh   # unterschiedliche
-```
-
-Liest `/api/state` auf Vercel, zeigt, was gefunden wurde, und schreibt es auf Railway. Die
-Passwörter kommen nur aus der Umgebung. Liegt auf Railway schon etwas, bricht das Skript ab —
-`--force` überschreibt. Mit `FROM=` und `TO=` lassen sich andere Adressen setzen.
-
-Ist Vercels Passwort nicht mehr auffindbar: dort unter Settings → Environment Variables
-`SST_KEY` auf einen bekannten Wert ändern und neu deployen. Die Daten im Store hängen nicht
-am Passwort und bleiben erhalten.
-
-### Einrichtung auf Vercel
-
-1. Repo unter [vercel.com/new](https://vercel.com/new) importieren. Framework **Other**, kein Build-Befehl.
-2. Im Projekt unter **Storage** einen Redis-Store anlegen und mit dem Projekt verbinden
-   (Upstash im Marketplace, Gratis-Kontingent). Vercel setzt dabei `KV_REST_API_URL` und
-   `KV_REST_API_TOKEN` automatisch.
-3. Unter **Settings → Environment Variables** `SST_KEY` setzen — das gemeinsame Passwort für
-   Adi und Fabio. Ohne diese Variable antwortet die API bewusst mit 503, statt offen zu stehen.
-4. Neu deployen. Beim ersten Aufruf fragt die Seite nach dem Passwort und merkt es sich im Browser.
-
-Der Zustand liegt in den Redis-Schlüsseln `sst:state` und `sst:version`. Geschrieben wird per
-Vergleiche-und-Setze: Wer mit einer veralteten Version speichert, bekommt 409, sieht einen Hinweis
-und lädt den neuen Stand — sein Entwurf bleibt lokal erhalten. Alle 15 Sekunden fragt die Seite
-nach, ob der andere Host etwas gespeichert hat, aber nur, wenn gerade nichts Offenes ungesichert ist.
+**Automatisches Deployen ist nicht aktiv.** Die Quelle wurde über die Schnittstelle
+verbunden, dabei kommt kein GitHub-Hook mit — Pushes bauen nicht von selbst. Einmal im
+Dashboard unter Settings → Source das Repo neu verbinden behebt das; bis dahin braucht es
+nach jedem Push ein „Deploy Latest Commit".
 
 ### GitHub Pages
 
